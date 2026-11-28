@@ -22,12 +22,24 @@ let tipoContagemAtual = "LIGADA";
 
 // --- VARIÁVEIS DE ESTADO VÁLVULAS IRRIGAÇÃO ---
 const estadoValvulas = {
-    caixa: true,
-    lateral: true,
-    acerola: true,
-    palmeiras: true,
-    escadas: true
+    caixa: false,
+    lateral: false,
+    acerola: false,
+    palmeiras: false,
+    escadas: false
 };
+
+const timersValvulas = {};
+
+const NOMES_SETORES = {
+    acerola: "Pé de Acerola",
+    palmeiras: "Palmeiras",
+    lateral: "Lateral",
+    escadas: "Escadas / Entrada",
+    caixa: "Caixa D'água"
+};
+
+let valvulaSelecionadaId = null;
 
 // --- INICIALIZAÇÃO ---
 const savedToken = localStorage.getItem('gate_token');
@@ -35,6 +47,14 @@ const savedName = localStorage.getItem('gate_username');
 
 if (savedName) document.getElementById('nameInput').value = savedName;
 if (savedToken) mostrarApp();
+
+// Fecha modais ao clicar fora do card (no fundo escuro)
+document.getElementById('valvula-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'valvula-modal') fecharValvulaModal();
+});
+document.getElementById('night-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'night-modal') fecharNightModal();
+});
 
 // --- TOASTS ---
 function showToast(message, type = 'info') {
@@ -86,7 +106,6 @@ function mostrarApp() {
     loginScreen.classList.add('hidden');
     appScreen.classList.remove('hidden');
     conectarSSE();
-    verificarTravaSegurancaValvulas();
     
     fetch('/api/acionar', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
@@ -97,6 +116,11 @@ function mostrarApp() {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
         body: JSON.stringify({ dispositivo: "bomba", comando_customizado: "CHECAR_STATUS" }) 
     }).catch(e => console.log("Erro inicial bomba"));
+
+    fetch('/api/acionar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
+        body: JSON.stringify({ dispositivo: "valvula", subId: "todas", comando_customizado: "CHECAR_STATUS" }) 
+    }).catch(e => console.log("Erro inicial válvulas"));
 }
 
 function fazerLogout() {
@@ -104,69 +128,115 @@ function fazerLogout() {
     location.reload();
 }
 
-// --- CONTROLES DA PLANTA DE IRRIGAÇÃO (VÁLVULAS) ---
-async function toggleValvula(id) {
-    if (navigator.vibrate) navigator.vibrate(40);
+// --- CONTROLES DA PLANTA DE IRRIGAÇÃO (VÁLVULAS + MODAL TIMER) ---
+function abrirModalValvula(idSetor) {
+    valvulaSelecionadaId = idSetor;
+    const estaAberta = estadoValvulas[idSetor] === true;
+    const nomeBonito = NOMES_SETORES[idSetor] || idSetor;
 
-    // Regra de segurança/interlock (Evita sobrepressão na bomba)
-    if (estadoValvulas[id] === true) { 
-        if (id === 'caixa' && estadoValvulas['lateral'] === false) {
-            showToast("Segurança: Válvula Lateral já está fechada!", "error");
-            return;
-        }
-        if (id === 'lateral' && estadoValvulas['caixa'] === false) {
-            showToast("Segurança: Válvula Caixa D'água já está fechada!", "error");
-            return;
-        }
+    document.getElementById('modalValvTitulo').innerText = nomeBonito;
+    const timerBox = document.getElementById('modalValvTimerBox');
+    const btnConfirm = document.getElementById('btnConfirmarValvula');
+    const iconEl = document.getElementById('modalValvIcon');
+    const iconBox = document.getElementById('modalValvIconBox');
+    const statusLabel = document.getElementById('modalValvStatus');
+
+    if (estaAberta) {
+        timerBox.style.display = 'none';
+        statusLabel.innerText = "Status: Aberta (Irrigando)";
+        statusLabel.style.color = "#10b981";
+        iconEl.className = "ph ph-lock-open";
+        iconBox.style.color = "#10b981";
+        
+        btnConfirm.className = "btn-device btn-off";
+        btnConfirm.innerHTML = `<i class="ph ph-lock-key"></i> Fechar`;
+    } else {
+        timerBox.style.display = 'block';
+        statusLabel.innerText = "Status: Fechada";
+        statusLabel.style.color = "#94a3b8";
+        iconEl.className = "ph ph-lock-key";
+        iconBox.style.color = "#6366f1";
+
+        btnConfirm.className = "btn-device btn-on";
+        btnConfirm.innerHTML = `<i class="ph ph-lock-open"></i> Abrir`;
     }
 
-    estadoValvulas[id] = !estadoValvulas[id];
-    const estadoTexto = estadoValvulas[id] ? "Aberta" : "Fechada";
-    
-    atualizarUIValvula(id);
-    verificarTravaSegurancaValvulas();
-    showToast(`Válvula ${capitalize(id)}: ${estadoTexto}`, estadoValvulas[id] ? "success" : "info");
+    document.getElementById('valvula-modal').classList.remove('hidden');
+    if (navigator.vibrate) navigator.vibrate(40);
+}
 
-    // Envia o comando para o Backend (Backend faz o relay via MQTT)
+function fecharValvulaModal() {
+    document.getElementById('valvula-modal').classList.add('hidden');
+    valvulaSelecionadaId = null;
+}
+
+async function executarAcaoModalValvula() {
+    if (!valvulaSelecionadaId) return;
+    
+    const id = valvulaSelecionadaId;
+    const estaAberta = estadoValvulas[id] === true;
+    const minutos = document.getElementById('modalTempoValvula').value;
+    const comando = estaAberta ? "FECHAR_VALVULA" : `ABRIR_VALVULA|${minutos}`;
+
+    fecharValvulaModal();
+
     try {
         await fetch('/api/acionar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
-            body: JSON.stringify({ 
-                dispositivo: "bomba", 
-                comando_customizado: `VALVULA_${id.toUpperCase()}_${estadoValvulas[id] ? 'ABRIR' : 'FECHAR'}` 
-            })
+            body: JSON.stringify({ dispositivo: "valvula", subId: id, comando_customizado: comando })
         });
-    } catch (e) { console.log("Erro ao enviar estado da válvula ao servidor"); }
-}
-
-function atualizarUIValvula(id) {
-    const btn = document.getElementById(`btn${capitalize(id)}`);
-    const icon = document.getElementById(`icon${capitalize(id)}`);
-    if (!btn || !icon) return;
-
-    if (estadoValvulas[id]) {
-        btn.classList.remove('fechada');
-        icon.className = "ph ph-lock-open";
-    } else {
-        btn.classList.add('fechada');
-        icon.className = "ph ph-lock-key";
+        showToast(estaAberta ? `Fechando ${NOMES_SETORES[id]}...` : `Abrindo ${NOMES_SETORES[id]} por ${minutos} min`, "info");
+    } catch (e) {
+        showToast("Erro ao enviar comando da válvula", "error");
     }
 }
 
-function verificarTravaSegurancaValvulas() {
-    const btnCaixa = document.getElementById('btnCaixa');
-    const btnLateral = document.getElementById('btnLateral');
-    if (!btnCaixa || !btnLateral) return;
+function atualizarUIValvulaMapa(id, aberta, segRestantes = 0) {
+    const capId = capitalize(id);
+    const btn = document.getElementById(`btn${capId}`);
+    const icon = document.getElementById(`icon${capId}`);
+    const label = document.getElementById(`label${capId}`);
+    if (!btn || !icon || !label) return;
 
-    btnLateral.disabled = !estadoValvulas.caixa;
-    btnCaixa.disabled = !estadoValvulas.lateral;
+    if (timersValvulas[id]) clearInterval(timersValvulas[id]);
+    estadoValvulas[id] = aberta;
+
+    if (aberta) {
+        btn.classList.remove('fechada');
+        icon.className = "ph ph-lock-open";
+
+        let restante = parseInt(segRestantes || 0, 10);
+        if (restante > 0) {
+            const atualizarTextoTimer = () => {
+                const m = Math.floor(restante / 60).toString().padStart(2, '0');
+                const s = (restante % 60).toString().padStart(2, '0');
+                label.innerText = `${NOMES_SETORES[id]} (${m}:${s})`;
+            };
+            atualizarTextoTimer();
+            timersValvulas[id] = setInterval(() => {
+                if (--restante <= 0) {
+                    clearInterval(timersValvulas[id]);
+                    label.innerText = NOMES_SETORES[id];
+                } else {
+                    atualizarTextoTimer();
+                }
+            }, 1000);
+        } else {
+            label.innerText = NOMES_SETORES[id];
+        }
+    } else {
+        btn.classList.add('fechada');
+        icon.className = "ph ph-lock-key";
+        label.innerText = NOMES_SETORES[id];
+    }
 }
 
 // --- CONTROLES PORTÃO ---
 function checarModoNoturno() {
     const horaAtual = new Date().getHours();
-    return horaAtual >= 23 || horaAtual < 6;
+    const isMadrugada = horaAtual >= 23 || horaAtual < 6;
+    return isMadrugada && estadoAtual === "FECHADO";
 }
 
 async function abrirPortao() {
@@ -175,7 +245,7 @@ async function abrirPortao() {
         if(navigator.vibrate) navigator.vibrate([50, 50, 50]);
         return; 
     }
-    executarAberturaPortao();
+    executarAberturaPortao(false);
 }
 
 async function confirmarNightMode() {
@@ -189,24 +259,28 @@ async function confirmarNightMode() {
 
     try {
         const res = await fetch('/api/verify-night', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            method: 'POST', 
+            headers: { 
+                'Content-Type': 'application/json',
+                'Authorization': localStorage.getItem('gate_token')
+            },
             body: JSON.stringify({ password: passInput })
         });
         const data = await res.json();
         
-        if (data.success) {
+        if (res.ok && data.success) {
             fecharNightModal();
             showToast("Verificação concluída. Abrindo...", "success");
-            executarAberturaPortao();
+            executarAberturaPortao(true);
         } else {
-            showToast("Senha Incorreta!", "error");
+            showToast(data.error || "Senha Incorreta!", "error");
             if(navigator.vibrate) navigator.vibrate(200);
         }
     } catch (e) { 
         showToast("Erro de conexão", "error");
     }
 
-    btn.innerHTML = `CONFIRMAR <i class="ph ph-check-circle"></i>`; 
+    btn.innerHTML = `Confirmar <i class="ph ph-check-circle"></i>`; 
     btn.disabled = false;
     document.getElementById('nightPassword').value = ''; 
 }
@@ -216,8 +290,7 @@ function fecharNightModal() {
     document.getElementById('nightPassword').value = '';
 }
 
-// Na função executarAberturaPortao() no frontend:
-async function executarAberturaPortao() {
+async function executarAberturaPortao(nightVerified = false) {
     btnOpen.classList.add('active-power');
     if(navigator.vibrate) navigator.vibrate(50);
     setTimeout(() => btnOpen.classList.remove('active-power'), 300);
@@ -225,12 +298,15 @@ async function executarAberturaPortao() {
     gerenciarLogicaClique();
     
     try {
-        await fetch('/api/acionar', {
+        const res = await fetch('/api/acionar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
-            // ENVIA A CONFIRMAÇÃO NOTURNA PARA O BACKEND NÃO BLOQUEAR
-            body: JSON.stringify({ dispositivo: "portao", nightVerified: true }) 
+            body: JSON.stringify({ dispositivo: "portao", nightVerified }) 
         });
+        if (res.status === 403) {
+            const data = await res.json();
+            showToast(data.error || "Confirmação noturna necessária", "error");
+        }
     } catch (e) { showToast("Erro ao enviar comando", "error"); }
 }
 
@@ -273,7 +349,7 @@ async function controlarBomba(comandoBase) {
 function iniciarContagemBomba(segundosRestantes, tipo = "LIGADA") {
     if (bombaCountdownTimer) clearInterval(bombaCountdownTimer);
     
-    tempoRestanteBomba = segundosRestantes; 
+    tempoRestanteBomba = Number.isFinite(segundosRestantes) && segundosRestantes > 0 ? segundosRestantes : 0; 
     tipoContagemAtual = tipo;
     atualizarTextoContagem(); 
     
@@ -281,11 +357,26 @@ function iniciarContagemBomba(segundosRestantes, tipo = "LIGADA") {
         tempoRestanteBomba--;
         if (tempoRestanteBomba <= 0) {
             clearInterval(bombaCountdownTimer);
-            document.getElementById('bombaStatusText').innerText = "Alternando...";
+            const modo = document.querySelector('input[name="modoBomba"]:checked')?.value;
+            if (tipoContagemAtual === "LIGADA" && modo === "intercalado") {
+                const minPausa = parseInt(document.getElementById('tempoDescanso').value, 10) || 60;
+                aplicarVisualBombaEspera(minPausa * 60);
+            } else {
+                document.getElementById('bombaStatusText').innerText = "Alternando...";
+            }
         } else {
             atualizarTextoContagem();
         }
     }, 1000);
+}
+
+function aplicarVisualBombaEspera(segundos) {
+    iniciarContagemBomba(segundos, "ESPERA");
+    document.getElementById('bombaStatusText').style.color = "#f59e0b"; 
+    document.getElementById('bombaIndicator').style.borderColor = "#f59e0b";
+    document.getElementById('bombaIndicator').style.boxShadow = "0 0 20px rgba(245, 158, 11, 0.4)";
+    document.getElementById('bombaIcon').className = "ph ph-timer";
+    document.getElementById('bombaIcon').style.color = "#f59e0b";
 }
 
 function atualizarTextoContagem() {
@@ -311,10 +402,10 @@ function pararContagemBomba() {
 }
 
 async function solicitarUpdate(dispositivo) {
-    let nomeDispositivo = dispositivo === 'portao' ? 'Portão' : 'Bomba';
-    if (!confirm(`⚠️ Confirmar atualização de Firmware do ${nomeDispositivo}?`)) return;
+    let nomeDispositivo = dispositivo === 'portao' ? 'Portão' : (dispositivo === 'bomba' ? 'Bomba' : 'Válvulas');
+    if (!confirm(`⚠️ Confirmar atualização de Firmware: ${nomeDispositivo}?`)) return;
     
-    const btnId = dispositivo === 'portao' ? 'btnUpdatePortao' : 'btnUpdateBomba';
+    const btnId = dispositivo === 'portao' ? 'btnUpdatePortao' : (dispositivo === 'bomba' ? 'btnUpdateBomba' : 'btnUpdateValvulas');
     const btn = document.getElementById(btnId);
     const textoOriginal = btn.innerHTML;
     
@@ -402,8 +493,10 @@ function atualizarUI(texto, cor, iconeNome, pulsando = false) {
 function reativarBotoesUpdate() {
     const btnPortao = document.getElementById('btnUpdatePortao');
     const btnBomba = document.getElementById('btnUpdateBomba');
+    const btnValvulas = document.getElementById('btnUpdateValvulas');
     if (btnPortao) { btnPortao.innerHTML = `<i class="ph ph-garage"></i> Atualizar Portão`; btnPortao.disabled = false; }
     if (btnBomba) { btnBomba.innerHTML = `<i class="ph ph-drop"></i> Atualizar Bomba`; btnBomba.disabled = false; }
+    if (btnValvulas) { btnValvulas.innerHTML = `<i class="ph ph-plant"></i> Atualizar Válvulas`; btnValvulas.disabled = false; }
 }
 
 function capitalize(s) {
@@ -412,24 +505,19 @@ function capitalize(s) {
 
 // --- SSE EVENTOS ---
 function conectarSSE() {
-
     const token = localStorage.getItem('gate_token');
-    
     const evtSource = new EventSource(`/events?token=${token}`);
+    
     evtSource.onmessage = function(event) {
         const msg = event.data;
         
         if (msg.startsWith("BOMBA_LIGADA")) {
-            let tempoAtivo = "15"; 
-            let segundosRestantes = null;
+            let partes = msg.split("|");
+            let tempoAtivo = parseInt(partes[1], 10) || 15;
+            let segundosParaContar = (partes.length > 2 && !isNaN(parseInt(partes[2], 10))) 
+                ? parseInt(partes[2], 10) 
+                : tempoAtivo * 60;
 
-            if (msg.includes("|")) {
-                let partes = msg.split("|");
-                tempoAtivo = partes[1]; 
-                if (partes.length > 2) { segundosRestantes = parseInt(partes[2]); }
-            }
-            
-            let segundosParaContar = segundosRestantes !== null ? segundosRestantes : parseInt(tempoAtivo) * 60;
             iniciarContagemBomba(segundosParaContar, "LIGADA");
             
             document.getElementById('bombaStatusText').style.color = "#10b981"; 
@@ -439,24 +527,23 @@ function conectarSSE() {
             document.getElementById('bombaIcon').style.color = "#10b981";
             verificarFimUpdate();
         }
-        else if (msg.startsWith("BOMBA_ESPERA")) {
-            let tempoPausa = "60"; 
-            let segundosRestantes = null;
-
-            if (msg.includes("|")) {
-                let partes = msg.split("|");
-                tempoPausa = partes[1]; 
-                if (partes.length > 2) { segundosRestantes = parseInt(partes[2]); }
+        else if (msg.startsWith("VALVULA|")) {
+            const [, id, status, , segRestantes] = msg.split('|');
+            if (status === "ABERTA") {
+                atualizarUIValvulaMapa(id, true, segRestantes);
+            } else if (status === "FECHADA") {
+                atualizarUIValvulaMapa(id, false, 0);
             }
-            
-            let segundosParaContar = segundosRestantes !== null ? segundosRestantes : parseInt(tempoPausa) * 60;
-            iniciarContagemBomba(segundosParaContar, "ESPERA");
-            
-            document.getElementById('bombaStatusText').style.color = "#f59e0b"; 
-            document.getElementById('bombaIndicator').style.borderColor = "#f59e0b";
-            document.getElementById('bombaIndicator').style.boxShadow = "0 0 20px rgba(245, 158, 11, 0.4)";
-            document.getElementById('bombaIcon').className = "ph ph-timer";
-            document.getElementById('bombaIcon').style.color = "#f59e0b";
+            verificarFimUpdate();
+        }
+        else if (msg.startsWith("BOMBA_ESPERA")) {
+            let partes = msg.split("|");
+            let tempoPausa = parseInt(partes[1], 10) || parseInt(document.getElementById('tempoDescanso').value, 10) || 60;
+            let segundosRestantes = (partes.length > 2 && !isNaN(parseInt(partes[2], 10))) 
+                ? parseInt(partes[2], 10) 
+                : tempoPausa * 60;
+
+            aplicarVisualBombaEspera(segundosRestantes);
             verificarFimUpdate();
         }
         else if (msg === "BOMBA_DESLIGADA") {

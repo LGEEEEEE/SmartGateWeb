@@ -99,42 +99,42 @@
                 </div>
             </div>
 
-            <!-- Card 3 (NOVO): Planta Interativa de Irrigação -->
+            <!-- Card 3: Planta Interativa de Irrigação -->
             <div class="device-card card-mapa-irrigacao">
                 <h3><i class="ph ph-plant"></i> Válvulas da Irrigação</h3>
-                <p class="subtitle" style="margin-bottom: 15px; font-size: 0.8rem;">Toque nos cadeados para abrir ou fechar o fluxo</p>
+                <p class="subtitle" style="margin-bottom: 15px; font-size: 0.8rem;">Toque nos cadeados para programar ou fechar o fluxo</p>
                 
                 <div class="mapa-wrapper">
                     <div class="mapa-container">
                         
-                        <!-- Pé de Acerola (Canto Superior Esquerdo) -->
-                        <button class="btn-valvula" id="btnAcerola" style="top: 10%; left: 14%;" onclick="toggleValvula('acerola')">
-                            <i class="ph ph-lock-open" id="iconAcerola"></i>
-                            <span class="badge-valvula">Pé de Acerola</span>
+                        <!-- Pé de Acerola -->
+                        <button class="btn-valvula fechada" id="btnAcerola" style="top: 10%; left: 14%;" onclick="abrirModalValvula('acerola')">
+                            <i class="ph ph-lock-key" id="iconAcerola"></i>
+                            <span class="badge-valvula" id="labelAcerola">Pé de Acerola</span>
                         </button>
 
-                        <!-- Palmeiras (Canto Superior Direito) -->
-                        <button class="btn-valvula" id="btnPalmeiras" style="top: 13%; left: 74%;" onclick="toggleValvula('palmeiras')">
-                            <i class="ph ph-lock-open" id="iconPalmeiras"></i>
-                            <span class="badge-valvula">Palmeiras</span>
+                        <!-- Palmeiras -->
+                        <button class="btn-valvula fechada" id="btnPalmeiras" style="top: 13%; left: 74%;" onclick="abrirModalValvula('palmeiras')">
+                            <i class="ph ph-lock-key" id="iconPalmeiras"></i>
+                            <span class="badge-valvula" id="labelPalmeiras">Palmeiras</span>
                         </button>
 
-                        <!-- Escadas / Entrada (Centro Superior do Telhado) -->
-                        <button class="btn-valvula" id="btnEscadas" style="top: 44%; left: 50%;" onclick="toggleValvula('escadas')">
-                            <i class="ph ph-lock-open" id="iconEscadas"></i>
-                            <span class="badge-valvula">Escadas / Entrada</span>
+                        <!-- Escadas / Entrada -->
+                        <button class="btn-valvula fechada" id="btnEscadas" style="top: 44%; left: 50%;" onclick="abrirModalValvula('escadas')">
+                            <i class="ph ph-lock-key" id="iconEscadas"></i>
+                            <span class="badge-valvula" id="labelEscadas">Escadas / Entrada</span>
                         </button>
 
-                        <!-- Lateral (Lado Direito Superior da Entrada) -->
-                        <button class="btn-valvula" id="btnLateral" style="top: 61%; left: 89%;" onclick="toggleValvula('lateral')">
-                            <i class="ph ph-lock-open" id="iconLateral"></i>
-                            <span class="badge-valvula">Lateral</span>
+                        <!-- Lateral -->
+                        <button class="btn-valvula fechada" id="btnLateral" style="top: 61%; left: 89%;" onclick="abrirModalValvula('lateral')">
+                            <i class="ph ph-lock-key" id="iconLateral"></i>
+                            <span class="badge-valvula" id="labelLateral">Lateral</span>
                         </button>
 
-                        <!-- Caixa D'água (Lado Direito Inferior) -->
-                        <button class="btn-valvula" id="btnCaixa" style="top: 72%; left: 89%;" onclick="toggleValvula('caixa')">
-                            <i class="ph ph-lock-open" id="iconCaixa"></i>
-                            <span class="badge-valvula">Caixa D'água</span>
+                        <!-- Caixa D'água -->
+                        <button class="btn-valvula fechada" id="btnCaixa" style="top: 72%; left: 89%;" onclick="abrirModalValvula('caixa')">
+                            <i class="ph ph-lock-key" id="iconCaixa"></i>
+                            <span class="badge-valvula" id="labelCaixa">Caixa D'água</span>
                         </button>
 
                     </div>
@@ -147,7 +147,7 @@
             <details>
                 <summary><i class="ph ph-gear"></i> Configurações</summary>
                 <div class="admin-box">
-                    <div class="info-row"><span>Versão</span><span class="badge">v3.4 (Irrigação Mapa)</span></div>
+                    <div class="info-row"><span>Versão</span><span class="badge">v3.7 (Modal Overlay)</span></div>
                     
                     <div class="update-buttons">
                         <button onclick="solicitarUpdate('portao')" id="btnUpdatePortao" class="btn-update">
@@ -155,6 +155,9 @@
                         </button>
                         <button onclick="solicitarUpdate('bomba')" id="btnUpdateBomba" class="btn-update">
                             <i class="ph ph-drop"></i> Atualizar Bomba
+                        </button>
+                        <button onclick="solicitarUpdate('valvulas_todas')" id="btnUpdateValvulas" class="btn-update">
+                            <i class="ph ph-plant"></i> Atualizar Válvulas
                         </button>
                     </div>
 
@@ -173,11 +176,43 @@
         </div>
     </div>
 
-    <!-- Modal Noturno -->
-    <div id="night-modal" class="screen hidden" style="background: rgba(0,0,0,0.8); z-index: 100; justify-content: center;">
-        <div class="glass-card" style="position: relative;">
-            <button onclick="fecharNightModal()" style="position: absolute; top: 15px; right: 15px; background: none; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer;"><i class="ph ph-x"></i></button>
-            
+    <!-- Modal Flutuante de Controle da Válvula -->
+    <div id="valvula-modal" class="modal-overlay hidden">
+        <div class="glass-card modal-card">
+            <div id="modalValvIconBox" class="icon-header" style="color: var(--primary);">
+                <i id="modalValvIcon" class="ph ph-lock-key"></i>
+            </div>
+            <h1 id="modalValvTitulo">Setor Selecionado</h1>
+            <p id="modalValvStatus" class="subtitle" style="margin-bottom: 20px;">Status: Fechada</p>
+
+            <div id="modalValvTimerBox" style="width: 100%; margin-bottom: 20px; text-align: left;">
+                <label style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 0.85rem;">
+                    Tempo para manter aberta:
+                </label>
+                <select id="modalTempoValvula" style="width: 100%; padding: 14px; border-radius: 12px; background: rgba(0,0,0,0.35); color: white; border: 1px solid rgba(255,255,255,0.15); font-size: 1rem; outline: none;">
+                    <option value="5">⏱️ 5 Minutos</option>
+                    <option value="10" selected>⏱️ 10 Minutos</option>
+                    <option value="15">⏱️ 15 Minutos</option>
+                    <option value="20">⏱️ 20 Minutos</option>
+                    <option value="30">⏱️ 30 Minutos</option>
+                    <option value="45">⏱️ 45 Minutos</option>
+                </select>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" onclick="fecharValvulaModal()" class="btn-device btn-cancel">
+                    Cancelar
+                </button>
+                <button id="btnConfirmarValvula" onclick="executarAcaoModalValvula()" class="btn-device btn-on">
+                    <i class="ph ph-lock-open"></i> Abrir
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Flutuante Noturno -->
+    <div id="night-modal" class="modal-overlay hidden">
+        <div class="glass-card modal-card">
             <div class="icon-header" style="color: var(--warning);"><i class="ph ph-moon-stars"></i></div>
             <h1 style="color: var(--warning);">Modo Noturno</h1>
             <p class="subtitle" style="margin-bottom: 20px;">Para sua segurança, confirme a senha noturna para abrir o portão de madrugada.</p>
@@ -187,9 +222,14 @@
                 <input type="password" id="nightPassword" placeholder="Senha Noturna">
             </div>
             
-            <button onclick="confirmarNightMode()" id="btnConfirmNight" style="width: 100%; padding: 16px; margin-top: 10px; border-radius: 12px; border: none; background: var(--warning); color: #000; font-weight: 600; font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                CONFIRMAR <i class="ph ph-check-circle"></i>
-            </button>
+            <div class="modal-actions" style="margin-top: 10px;">
+                <button type="button" onclick="fecharNightModal()" class="btn-device btn-cancel">
+                    Cancelar
+                </button>
+                <button onclick="confirmarNightMode()" id="btnConfirmNight" class="btn-device" style="background: var(--warning); color: #000;">
+                    Confirmar <i class="ph ph-check-circle"></i>
+                </button>
+            </div>
         </div>
     </div>
 

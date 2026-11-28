@@ -42,13 +42,68 @@ body {
 #app-screen { justify-content: flex-start; padding-bottom: 40px; }
 .hidden { display: none !important; }
 
+/* --- OVERLAY FLUTUANTE GLOBAL (SOBREPÕE TODA A TELA) --- */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    background: rgba(10, 12, 18, 0.85);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    box-sizing: border-box;
+    animation: fadeInModal 0.2s ease-out;
+}
+
+.modal-card {
+    width: 100%;
+    max-width: 350px;
+    margin: 0;
+    background: rgba(26, 30, 41, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8);
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+.modal-actions .btn-device {
+    flex: 1;
+    padding: 15px 12px;
+    font-size: 0.95rem;
+}
+
+.btn-cancel {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: var(--text-muted);
+}
+
+.btn-cancel:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
+
+@keyframes fadeInModal {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+}
+
 /* --- LOGIN CARD --- */
 .glass-card {
     background: var(--card-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    padding: 40px 30px;
+    padding: 35px 25px;
     border-radius: 24px;
     width: 85%;
     max-width: 320px;
@@ -169,7 +224,7 @@ button#btnLogin:active { transform: scale(0.96); }
 
 /* --- ESTILOS ESPECÍFICOS DO MAPA DA IRRIGAÇÃO --- */
 .card-mapa-irrigacao {
-    max-width: 360px; /* Ajuste ergonômico em smartphones */
+    max-width: 360px;
 }
 
 .mapa-wrapper {
@@ -180,9 +235,9 @@ button#btnLogin:active { transform: scale(0.96); }
 .mapa-container {
     position: relative;
     width: 100%;
-    aspect-ratio: 274 / 596; /* Mantém proporção idêntica da foto */
+    aspect-ratio: 274 / 596;
     background-color: #1e222d;
-    background-image: url('foto-satelite-casa.png'); /* Sua imagem satellite atualizada */
+    background-image: url('foto-satelite-casa.png');
     background-size: cover;
     background-position: center;
     border-radius: 16px;
@@ -195,7 +250,7 @@ button#btnLogin:active { transform: scale(0.96); }
 .btn-valvula {
     position: absolute;
     transform: translate(-50%, -50%);
-    background: #10b981; /* Verde = Aberto */
+    background: #10b981;
     border: 2px solid #ffffff;
     border-radius: 50%;
     width: 38px;
@@ -231,7 +286,7 @@ button#btnLogin:active { transform: scale(0.96); }
 }
 
 .btn-valvula.fechada {
-    background: #ef4444; /* Vermelho = Fechado */
+    background: #ef4444;
 }
 
 .btn-valvula:disabled {
@@ -334,7 +389,7 @@ summary {
     to { opacity: 1; transform: translateY(0); }
 }
 
-#toast-container { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 100; }
+#toast-container { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; }
 .toast {
     background: #1e222d;
     color: white;

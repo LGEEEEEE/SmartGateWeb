@@ -16,11 +16,13 @@ enum EstadoBomba { PARADA, LIGADA, ESPERA };
 EstadoBomba estadoAtual = PARADA;
 
 bool modoIntercalado = false;
+bool pendentePublicacao = false; // Garante entrega mesmo se houver micro-queda no relé
 unsigned long tempoMaximoLigada = 0; 
 unsigned long tempoMaximoDesligada = 0; 
 int tempoMinutosAtual = 0;
 int tempoDescansoMinutosAtual = 0;
 unsigned long tempoInicioEstado = 0;
+unsigned long ultimoHeartbeat = 0;
 
 // --- CONFIGURAÇÃO DE REINÍCIO ---
 const int MAX_TENTATIVAS_MQTT = 15;
@@ -31,12 +33,18 @@ PubSubClient client(espClient);
 
 // --- FUNÇÕES DA BOMBA ---
 void publicarEstado() {
+  if (!client.connected()) {
+    pendentePublicacao = true;
+    return;
+  }
+
+  bool sucesso = false;
   if (estadoAtual == LIGADA) {
     unsigned long decorrido = millis() - tempoInicioEstado;
     unsigned long restante = (tempoMaximoLigada > decorrido) ? (tempoMaximoLigada - decorrido) / 1000 : 0;
     
     String payload = "BOMBA_LIGADA|" + String(tempoMinutosAtual) + "|" + String(restante);
-    client.publish(MQTT_TOPIC_STATUS_BOMBA, payload.c_str(), true);
+    sucesso = client.publish(MQTT_TOPIC_STATUS_BOMBA, payload.c_str(), true);
     Serial.println("[STATUS] " + payload);
     
   } else if (estadoAtual == ESPERA) {
@@ -44,13 +52,15 @@ void publicarEstado() {
     unsigned long restante = (tempoMaximoDesligada > decorrido) ? (tempoMaximoDesligada - decorrido) / 1000 : 0;
     
     String payload = "BOMBA_ESPERA|" + String(tempoDescansoMinutosAtual) + "|" + String(restante);
-    client.publish(MQTT_TOPIC_STATUS_BOMBA, payload.c_str(), true);
+    sucesso = client.publish(MQTT_TOPIC_STATUS_BOMBA, payload.c_str(), true);
     Serial.println("[STATUS] " + payload);
     
   } else {
-    client.publish(MQTT_TOPIC_STATUS_BOMBA, "BOMBA_DESLIGADA", true);
+    sucesso = client.publish(MQTT_TOPIC_STATUS_BOMBA, "BOMBA_DESLIGADA", true);
     Serial.println("[STATUS] BOMBA_DESLIGADA");
   }
+
+  pendentePublicacao = !sucesso;
 }
 
 void acionarReleFisico(bool ligar) {
@@ -61,6 +71,7 @@ void acionarReleFisico(bool ligar) {
     digitalWrite(PINO_RELE_BOMBA, LOW); 
     pinMode(PINO_RELE_BOMBA, INPUT); 
   }
+  delay(150); // Aguarda estabilização elétrica da bobina/fonte antes do tráfego Wi-Fi
 }
 
 void iniciarCiclo(int minLigado, int minDesligado) {
@@ -101,7 +112,6 @@ void realizarUpdateFirmware() {
   WiFiClientSecure clientOTA;
   clientOTA.setInsecure();
   
-  // No ESP8266 utiliza-se ESPhttpUpdate em vez de httpUpdate
   t_httpUpdate_return ret = ESPhttpUpdate.update(clientOTA, URL_FIRMWARE);
 
   switch (ret) {
@@ -111,19 +121,6 @@ void realizarUpdateFirmware() {
     case HTTP_UPDATE_NO_UPDATES: break;
     case HTTP_UPDATE_OK: break;
   }
-}
-
-void setup() {
-  Serial.begin(115200);
-  delay(1000);
-  Serial.println("\n\n--- INICIANDO SMART PUMP V3.0 (INTERCALADO - ESP8266) ---");
-
-  pinMode(PINO_RELE_BOMBA, INPUT);
-  setup_wifi();
-
-  espClient.setInsecure(); 
-  client.setServer(MQTT_SERVER, MQTT_PORT);
-  client.setCallback(callback);
 }
 
 void setup_wifi() {
@@ -202,9 +199,33 @@ void reconnect() {
   }
 }
 
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println("\n\n--- INICIANDO SMART PUMP V3.1 (INTERCALADO - ESP8266) ---");
+
+  pinMode(PINO_RELE_BOMBA, INPUT);
+  setup_wifi();
+
+  espClient.setInsecure(); 
+  client.setServer(MQTT_SERVER, MQTT_PORT);
+  client.setCallback(callback);
+}
+
 void loop() {
   if (!client.connected()) reconnect();
   client.loop();
+
+  // Reenvia caso o ruído do relé tenha interrompido a publicação anterior
+  if (pendentePublicacao && client.connected()) {
+    publicarEstado();
+  }
+
+  // Heartbeat a cada 30s enquanto ativa/pausada para manter sincronia com o site
+  if (estadoAtual != PARADA && (millis() - ultimoHeartbeat >= 30000)) {
+    ultimoHeartbeat = millis();
+    publicarEstado();
+  }
 
   // --- GERENCIADOR DO CICLO INTERCALADO ---
   if (estadoAtual == LIGADA) {
