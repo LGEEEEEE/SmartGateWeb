@@ -1,21 +1,39 @@
 {
-  "name": "Smart Gate Pro",
-  "short_name": "Gate",
-  "start_url": "./index.html",
+  "id": "/",
+  "name": "Smart Home Hub",
+  "short_name": "Smart Home",
+  "description": "Controle remoto de portão, bomba d'água e irrigação.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#121212",
-  "theme_color": "#000000",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

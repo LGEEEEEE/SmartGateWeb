@@ -17,16 +17,20 @@ body {
     font-family: 'Inter', sans-serif;
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     justify-content: center;
-    overflow-x: hidden; 
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .screen {
     width: 100%;
-    min-height: 100vh; 
+    min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -34,12 +38,14 @@ body {
     top: 0;
     left: 0;
     transition: opacity 0.4s ease;
-    overflow-y: auto; 
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
     box-sizing: border-box;
+    padding-top: env(safe-area-inset-top);
 }
 
 #login-screen { justify-content: center; }
-#app-screen { justify-content: flex-start; padding-bottom: 40px; }
+#app-screen { justify-content: flex-start; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 .hidden { display: none !important; }
 
 /* --- OVERLAY FLUTUANTE GLOBAL (SOBREPÕE TODA A TELA) --- */
@@ -389,7 +395,7 @@ summary {
     to { opacity: 1; transform: translateY(0); }
 }
 
-#toast-container { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; }
+#toast-container { position: fixed; top: calc(20px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 10000; }
 .toast {
     background: #1e222d;
     color: white;

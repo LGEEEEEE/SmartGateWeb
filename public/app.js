@@ -40,6 +40,63 @@ const NOMES_SETORES = {
 };
 
 let valvulaSelecionadaId = null;
+let evtSource = null;
+let sseReconnectTimer = null;
+let deferredInstallPrompt = null;
+
+// --- PWA: SERVICE WORKER & INSTALAÇÃO ---
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
+            .catch((err) => console.warn('Falha ao registrar Service Worker:', err));
+    });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btnInstall = document.getElementById('btnInstallPwa');
+    if (btnInstall) btnInstall.classList.remove('hidden');
+});
+
+window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    const btnInstall = document.getElementById('btnInstallPwa');
+    if (btnInstall) btnInstall.classList.add('hidden');
+    showToast('Aplicativo instalado!', 'success');
+});
+
+async function instalarPWA() {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    const btnInstall = document.getElementById('btnInstallPwa');
+    if (outcome === 'accepted' && btnInstall) {
+        btnInstall.classList.add('hidden');
+    }
+}
+
+window.addEventListener('online', () => {
+    showToast('Conexão restabelecida', 'success');
+    if (localStorage.getItem('gate_token')) {
+        conectarSSE();
+        sincronizarEstados();
+    }
+});
+
+window.addEventListener('offline', () => {
+    showToast('Sem conexão com a internet', 'error');
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && localStorage.getItem('gate_token')) {
+        if (!evtSource || evtSource.readyState === EventSource.CLOSED) {
+            conectarSSE();
+        }
+        sincronizarEstados();
+    }
+});
 
 // --- INICIALIZAÇÃO ---
 const savedToken = localStorage.getItem('gate_token');
@@ -102,29 +159,85 @@ async function fazerLogin() {
     btn.innerHTML = `ENTRAR <i class="ph ph-arrow-right"></i>`; btn.disabled = false;
 }
 
-function mostrarApp() {
+function tratarSessaoExpirada() {
+    const jaNaTelaLogin = !localStorage.getItem('gate_token') && !loginScreen.classList.contains('hidden');
+    localStorage.removeItem('gate_token');
+    if (sseReconnectTimer) {
+        clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = null;
+    }
+    if (evtSource) {
+        evtSource.close();
+        evtSource = null;
+    }
+    appScreen.classList.add('hidden');
+    loginScreen.classList.remove('hidden');
+    if (!jaNaTelaLogin) {
+        showToast('Sessão expirada. Faça login novamente.', 'error');
+    }
+}
+
+async function apiAuthFetch(url, options = {}) {
+    const token = localStorage.getItem('gate_token');
+    const headers = {
+        ...(options.headers || {}),
+        'Authorization': token || ''
+    };
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401 || res.status === 403) {
+        const clone = res.clone();
+        try {
+            const data = await clone.json();
+            if (data?.error && !data.error.toLowerCase().includes('noturna')) {
+                tratarSessaoExpirada();
+            }
+        } catch {
+            tratarSessaoExpirada();
+        }
+    }
+    return res;
+}
+
+function sincronizarEstados() {
+    if (!localStorage.getItem('gate_token')) return;
+
+    apiAuthFetch('/api/acionar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dispositivo: "portao", comando_customizado: "CHECAR_STATUS" })
+    }).catch(() => console.log("Erro inicial portão"));
+
+    apiAuthFetch('/api/acionar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dispositivo: "bomba", comando_customizado: "CHECAR_STATUS" })
+    }).catch(() => console.log("Erro inicial bomba"));
+
+    apiAuthFetch('/api/acionar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dispositivo: "valvula", subId: "todas", comando_customizado: "CHECAR_STATUS" })
+    }).catch(() => console.log("Erro inicial válvulas"));
+}
+
+async function mostrarApp() {
     loginScreen.classList.add('hidden');
     appScreen.classList.remove('hidden');
+
+    try {
+        const check = await apiAuthFetch('/api/session');
+        if (!check.ok) return;
+    } catch {
+        // Offline: mantém tela aberta para tentar reconectar quando voltar
+    }
+
     conectarSSE();
-    
-    fetch('/api/acionar', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
-        body: JSON.stringify({ dispositivo: "portao", comando_customizado: "CHECAR_STATUS" }) 
-    }).catch(e => console.log("Erro inicial portão"));
-
-    fetch('/api/acionar', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
-        body: JSON.stringify({ dispositivo: "bomba", comando_customizado: "CHECAR_STATUS" }) 
-    }).catch(e => console.log("Erro inicial bomba"));
-
-    fetch('/api/acionar', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
-        body: JSON.stringify({ dispositivo: "valvula", subId: "todas", comando_customizado: "CHECAR_STATUS" }) 
-    }).catch(e => console.log("Erro inicial válvulas"));
+    sincronizarEstados();
 }
 
 function fazerLogout() {
     localStorage.removeItem('gate_token');
+    if (evtSource) {
+        evtSource.close();
+        evtSource = null;
+    }
     location.reload();
 }
 
@@ -181,12 +294,14 @@ async function executarAcaoModalValvula() {
     fecharValvulaModal();
 
     try {
-        await fetch('/api/acionar', {
+        const res = await apiAuthFetch('/api/acionar', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ dispositivo: "valvula", subId: id, comando_customizado: comando })
         });
-        showToast(estaAberta ? `Fechando ${NOMES_SETORES[id]}...` : `Abrindo ${NOMES_SETORES[id]} por ${minutos} min`, "info");
+        if (res.ok) {
+            showToast(estaAberta ? `Fechando ${NOMES_SETORES[id]}...` : `Abrindo ${NOMES_SETORES[id]} por ${minutos} min`, "info");
+        }
     } catch (e) {
         showToast("Erro ao enviar comando da válvula", "error");
     }
@@ -258,25 +373,24 @@ async function confirmarNightMode() {
     btn.disabled = true;
 
     try {
-        const res = await fetch('/api/verify-night', {
-            method: 'POST', 
-            headers: { 
-                'Content-Type': 'application/json',
-                'Authorization': localStorage.getItem('gate_token')
-            },
+        const res = await apiAuthFetch('/api/verify-night', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ password: passInput })
         });
         const data = await res.json();
-        
+
         if (res.ok && data.success) {
             fecharNightModal();
             showToast("Verificação concluída. Abrindo...", "success");
             executarAberturaPortao(true);
-        } else {
+        } else if (res.status !== 403) {
             showToast(data.error || "Senha Incorreta!", "error");
             if(navigator.vibrate) navigator.vibrate(200);
+        } else {
+            fecharNightModal();
         }
-    } catch (e) { 
+    } catch (e) {
         showToast("Erro de conexão", "error");
     }
 
@@ -298,14 +412,16 @@ async function executarAberturaPortao(nightVerified = false) {
     gerenciarLogicaClique();
     
     try {
-        const res = await fetch('/api/acionar', {
+        const res = await apiAuthFetch('/api/acionar', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
-            body: JSON.stringify({ dispositivo: "portao", nightVerified }) 
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dispositivo: "portao", nightVerified })
         });
         if (res.status === 403) {
             const data = await res.json();
-            showToast(data.error || "Confirmação noturna necessária", "error");
+            if (data?.error?.toLowerCase().includes('noturna')) {
+                showToast(data.error || "Confirmação noturna necessária", "error");
+            }
         }
     } catch (e) { showToast("Erro ao enviar comando", "error"); }
 }
@@ -338,9 +454,9 @@ async function controlarBomba(comandoBase) {
     }
 
     try {
-        await fetch('/api/acionar', {
+        await apiAuthFetch('/api/acionar', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ dispositivo: "bomba", comando_customizado: comandoFinal })
         });
     } catch (e) { showToast("Erro ao comunicar com a bomba", "error"); }
@@ -413,14 +529,19 @@ async function solicitarUpdate(dispositivo) {
     btn.disabled = true;
     
     try {
-        await fetch('/api/admin/update', { 
-            method: 'POST', 
-            headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('gate_token') },
+        const res = await apiAuthFetch('/api/admin/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ dispositivo: dispositivo })
         });
-        showToast(`Update ${nomeDispositivo} solicitado!`, "info");
-    } catch (e) { 
-        btn.innerHTML = textoOriginal; 
+        if (res.ok) {
+            showToast(`Update ${nomeDispositivo} solicitado!`, "info");
+        } else {
+            btn.innerHTML = textoOriginal;
+            btn.disabled = false;
+        }
+    } catch (e) {
+        btn.innerHTML = textoOriginal;
         btn.disabled = false;
         showToast("Erro de conexão.", "error");
     }
@@ -506,7 +627,40 @@ function capitalize(s) {
 // --- SSE EVENTOS ---
 function conectarSSE() {
     const token = localStorage.getItem('gate_token');
-    const evtSource = new EventSource(`/events?token=${token}`);
+    if (!token) return;
+
+    if (sseReconnectTimer) {
+        clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = null;
+    }
+    if (evtSource) {
+        evtSource.close();
+        evtSource = null;
+    }
+
+    evtSource = new EventSource(`/events?token=${encodeURIComponent(token)}`);
+
+    evtSource.onerror = async () => {
+        if (evtSource) {
+            evtSource.close();
+            evtSource = null;
+        }
+        if (!localStorage.getItem('gate_token')) return;
+
+        try {
+            const check = await apiAuthFetch('/api/session');
+            if (!check.ok) return;
+        } catch {
+            // Offline ou erro temporário: tenta reconectar depois
+        }
+
+        if (!sseReconnectTimer && navigator.onLine) {
+            sseReconnectTimer = setTimeout(() => {
+                sseReconnectTimer = null;
+                conectarSSE();
+            }, 3000);
+        }
+    };
     
     evtSource.onmessage = function(event) {
         const msg = event.data;

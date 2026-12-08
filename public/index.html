@@ -2,12 +2,21 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Smart Home Hub</title>
+    <meta name="description" content="Controle remoto de portão, bomba d'água e irrigação.">
+    <meta name="theme-color" content="#0f1115">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Smart Home">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="shortcut icon" href="/smartgateweb.ico" type="image/x-icon">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css"> 
-    <link rel="shortcut icon" href="smartgateweb.ico" type="image/x-icon">
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div id="toast-container"></div>
@@ -150,6 +159,9 @@
                     <div class="info-row"><span>Versão</span><span class="badge">v3.7 (Modal Overlay)</span></div>
                     
                     <div class="update-buttons">
+                        <button onclick="instalarPWA()" id="btnInstallPwa" class="btn-update hidden">
+                            <i class="ph ph-download-simple"></i> Instalar Aplicativo
+                        </button>
                         <button onclick="solicitarUpdate('portao')" id="btnUpdatePortao" class="btn-update">
                             <i class="ph ph-garage"></i> Atualizar Portão
                         </button>

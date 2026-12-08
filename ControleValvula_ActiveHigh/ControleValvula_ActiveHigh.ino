@@ -8,7 +8,7 @@
 // MUDE APENAS ESTE ID PARA CADA UMA DAS 5 PLACAS ANTES DE GRAVAR:
 // Opções exatas do mapa: "acerola", "palmeiras", "lateral", "escadas", "caixa"
 // =========================================================================
-#define VALVULA_ID "palmeiras" 
+#define VALVULA_ID "caixa" 
 
 #define URL_FIRMWARE "https://raw.githubusercontent.com/LGEEEEEE/SmartGateWeb/main/ControleValvula/build/esp8266.esp8266.generic/ControleValvula.ino.bin"
 

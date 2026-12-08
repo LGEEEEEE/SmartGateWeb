@@ -17,6 +17,7 @@ const loginLimiter = rateLimit({
 
 // Auth (com Rate Limit)
 router.post('/api/login', loginLimiter, authController.login);
+router.get('/api/session', authMiddleware, (req, res) => res.json({ valid: true, user: req.user }));
 // Agora exige estar logado E tem rate limit contra força bruta
 router.post('/api/verify-night', loginLimiter, authMiddleware, authController.verifyNight);
 
