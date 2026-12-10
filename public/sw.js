@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-home-hub-v1';
+const CACHE_NAME = 'smart-home-hub-v2';
 
 const APP_SHELL = [
     '/',
